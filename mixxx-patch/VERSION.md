@@ -1016,3 +1016,21 @@
     `src/widget/wlibrarysidebar.cpp`, `src/library/librarycontrol.{h,cpp}`;
     applied last, after `rmx-fx.patch`. Older Mixxx builds ignore both skin
     tags.
+    Amended r46 (2026-11-30): removed `<Transition>` (`WWidgetStack`) and
+    `<FadeIn>` (`LegacySkinParser` / `QGraphicsOpacityEffect`) animations
+    because offscreen compositing over OpenGL waveforms flashed the screen
+    white on X11. Tuned `kineticscroll.h` for the Pi 4B (`Fps30`, vertical
+    overshoot off, 60 ms press delay) and enabled uniform/fixed row heights on
+    `WLibrarySidebar` and `WLibraryTableView`.
+43. `perf-gui-responsiveness.patch` (added 2026-11-30, r46) — hot-path GUI
+    responsiveness fixes for the Pi 4B. (a) `BaseTrackTableModel::data()` /
+    `roleValue()`: short-circuit the played-track check when `XdjPlayedTracks`
+    is empty (`hasPlayed()`), short-circuit the Key traffic-light background
+    when no deck is playing (`hasCompatibleKeys()`), reuse a static `QBrush`,
+    and cache `KeyUtils::keyToString(..., Traditional)` per `ChromaticKey`.
+    (b) `LibraryControl::slotPollUsbMounts()`: read `/proc/self/mountinfo`
+    once per tick in RAM instead of calling `QStorageInfo` (`statvfs()`) and
+    `QFileInfo::exists()` twice a second on the GUI thread, and only check
+    for `export.pdb` when a mount point newly appears. Touches
+    `src/library/basetracktablemodel.cpp`, `src/library/xdjplayedtracks.h`,
+    `src/library/librarycontrol.cpp`; applied last, after `ui-motion.patch`.

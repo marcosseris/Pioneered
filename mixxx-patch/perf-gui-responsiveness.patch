@@ -1,0 +1,175 @@
+Description: Reduce GUI-thread lag during fast browse scrolling and USB polling
+ Hot-path optimisations for the Raspberry Pi 4B touchscreen UI:
+ .
+ 1. Track table cell repaints (BaseTrackTableModel::data / roleValue):
+    - Short-circuit the played-track check when no tracks have been played
+      yet, avoiding a location QVariant lookup and QString allocation on
+      every cell of every scroll frame.
+    - Short-circuit the Key traffic-light background check when no deck is
+      playing (no compatible keys), and reuse a static QBrush instead of
+      allocating one per cell.
+    - Cache KeyUtils::keyToString(..., Traditional) per ChromaticKey so
+      display formatting is not repeated on every repaint.
+ .
+ 2. USB mount polling (LibraryControl::slotPollUsbMounts):
+    - Read /proc/self/mountinfo once per tick in RAM instead of running
+      QStorageInfo (statvfs) + QFileInfo::exists() twice every second on
+      the GUI thread, which could stall the UI while a USB stick was busy.
+    - Only check for export.pdb when a mount point newly appears.
+Author: Pioneered CI <pioneered-build@localhost>
+Forwarded: no
+---
+diff --git a/src/library/basetracktablemodel.cpp b/src/library/basetracktablemodel.cpp
+index 5cf7e28..9f65422 100644
+--- a/src/library/basetracktablemodel.cpp
++++ b/src/library/basetracktablemodel.cpp
+@@ -148,6 +148,22 @@ class XdjMasterKeyTracker {
+         return key;
+     }
+ 
++    bool hasCompatibleKeys() const {
++        return !m_compatibleKeys.isEmpty();
++    }
++
++    QString traditionalKeyText(mixxx::track::io::key::ChromaticKey key) {
++        const int keyInt = static_cast<int>(key);
++        const auto it = m_keyDisplayCache.constFind(keyInt);
++        if (it != m_keyDisplayCache.constEnd()) {
++            return it.value();
++        }
++        const QString text = KeyUtils::keyToString(
++                key, KeyUtils::KeyNotation::Traditional);
++        m_keyDisplayCache.insert(keyInt, text);
++        return text;
++    }
++
+     bool isCompatibleKeyText(const QString& keyText) {
+         if (m_compatibleKeys.isEmpty() || keyText.isEmpty()) {
+             return false;
+@@ -259,6 +275,7 @@ class XdjMasterKeyTracker {
+     QString m_masterGroup;
+     QSet<int> m_compatibleKeys;
+     QHash<QString, mixxx::track::io::key::ChromaticKey> m_keyTextCache;
++    QHash<int, QString> m_keyDisplayCache;
+     QList<QPair<QObject*, std::function<void()>>> m_models;
+ };
+ 
+@@ -744,13 +761,17 @@ QVariant BaseTrackTableModel::data(
+         if (mapColumn(index.column()) == ColumnCache::COLUMN_LIBRARYTABLE_KEY) {
+             // XDJ traffic-light: key cell is green when compatible with the
+             // master deck's key, otherwise unpainted (never the row color).
++            auto& keyTracker = XdjMasterKeyTracker::instance();
++            if (!keyTracker.hasCompatibleKeys()) {
++                return QVariant();
++            }
+             const QVariant composedKey = KeyUtils::keyFromKeyTextAndIdFields(
+                     rawValue(index),
+                     rawSiblingValue(index,
+                             ColumnCache::COLUMN_LIBRARYTABLE_KEY_ID));
+-            if (XdjMasterKeyTracker::instance().isCompatibleKeyText(
+-                        composedKey.toString())) {
+-                return QBrush(QColor(0, 179, 74, 200));
++            if (keyTracker.isCompatibleKeyText(composedKey.toString())) {
++                static const QBrush kCompatibleKeyBrush(QColor(0, 179, 74, 200));
++                return kCompatibleKeyBrush;
+             }
+             return QVariant();
+         }
+@@ -787,10 +808,11 @@ QVariant BaseTrackTableModel::data(
+         // until its stick is ejected, like the history on a Pioneer player.
+         // Independent of Mixxx's own "played" flag below, which rekordbox
+         // lists do not have and which would outlive the stick.
+-        if (XdjPlayedTracks::instance().isPlayed(
+-                    rawSiblingValue(index,
+-                            ColumnCache::COLUMN_TRACKLOCATIONSTABLE_LOCATION)
+-                            .toString())) {
++        if (XdjPlayedTracks::instance().hasPlayed() &&
++                XdjPlayedTracks::instance().isPlayed(
++                        rawSiblingValue(index,
++                                ColumnCache::COLUMN_TRACKLOCATIONSTABLE_LOCATION)
++                                .toString())) {
+             return QVariant::fromValue(m_trackPlayedColor);
+         }
+         if (s_bApplyPlayedTrackColor) {
+@@ -1129,8 +1151,8 @@ QVariant BaseTrackTableModel::roleValue(
+                     XdjMasterKeyTracker::instance().keyFromText(
+                             composedKey.toString());
+             if (guessedKey != mixxx::track::io::key::INVALID) {
+-                return KeyUtils::keyToString(guessedKey,
+-                        KeyUtils::KeyNotation::Traditional);
++                return XdjMasterKeyTracker::instance().traditionalKeyText(
++                        guessedKey);
+             }
+             return composedKey;
+         }
+diff --git a/src/library/librarycontrol.cpp b/src/library/librarycontrol.cpp
+index 822350b..90b1809 100644
+--- a/src/library/librarycontrol.cpp
++++ b/src/library/librarycontrol.cpp
+@@ -1,6 +1,7 @@
+ #include "library/librarycontrol.h"
+ 
+ #include <QApplication>
++#include <QFile>
+ #include <QFileInfo>
+ #include <QKeyEvent>
+ #include <QModelIndex>
+@@ -2413,9 +2414,43 @@ bool LibraryControl::isRekordboxStickMounted(int usbIndex) {
+ }
+ 
+ void LibraryControl::slotPollUsbMounts() {
++#ifdef Q_OS_LINUX
++    // Read /proc/self/mountinfo once per tick (an in-memory kernel pseudo-file,
++    // zero USB I/O) instead of calling QStorageInfo (statvfs) + stat() on the
++    // GUI thread every second, which can stall the UI when a stick is busy.
++    bool slotPathMounted[2] = {false, false};
++    QFile mountInfo(QStringLiteral("/proc/self/mountinfo"));
++    if (mountInfo.open(QIODevice::ReadOnly | QIODevice::Text)) {
++        const QByteArray content = mountInfo.readAll();
++        const QByteArray usba = usbMountPath(1).toUtf8();
++        const QByteArray usbb = usbMountPath(2).toUtf8();
++        const QList<QByteArray> lines = content.split('\n');
++        for (const QByteArray& line : lines) {
++            const QList<QByteArray> fields = line.split(' ');
++            if (fields.size() > 4) {
++                if (fields[4] == usba) {
++                    slotPathMounted[0] = true;
++                } else if (fields[4] == usbb) {
++                    slotPathMounted[1] = true;
++                }
++            }
++        }
++    }
++#endif
+     for (int usbIndex = 1; usbIndex <= 2; ++usbIndex) {
+         bool& wasMounted = m_usbMounted[usbIndex - 1];
++#ifdef Q_OS_LINUX
++        bool mounted = false;
++        if (slotPathMounted[usbIndex - 1]) {
++            // Once a rekordbox stick is seen mounted, skip touching the USB
++            // filesystem on subsequent ticks until it disappears from mountinfo.
++            mounted = wasMounted ||
++                    QFileInfo::exists(usbMountPath(usbIndex) +
++                            QStringLiteral("/PIONEER/rekordbox/export.pdb"));
++        }
++#else
+         const bool mounted = isRekordboxStickMounted(usbIndex);
++#endif
+         if (mounted == wasMounted) {
+             continue;
+         }
+diff --git a/src/library/xdjplayedtracks.h b/src/library/xdjplayedtracks.h
+index 82ae067..b8d0216 100644
+--- a/src/library/xdjplayedtracks.h
++++ b/src/library/xdjplayedtracks.h
+@@ -23,6 +23,10 @@ class XdjPlayedTracks : public QObject {
+     /// Created on first use and started at once. Lives for the whole run.
+     static XdjPlayedTracks& instance();
+ 
++    bool hasPlayed() const {
++        return !m_played.isEmpty();
++    }
++
+     bool isPlayed(const QString& location) const {
+         return !location.isEmpty() && m_played.contains(location);
+     }

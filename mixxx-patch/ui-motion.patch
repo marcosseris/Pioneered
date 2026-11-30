@@ -1,34 +1,19 @@
-Description: Page transitions, fade-ins, finger scrolling, backspace repeat
+Description: Finger scrolling and backspace repeat (animations removed)
  Touch polish for the Pioneered skin on the Pi's touchscreen.
  .
- Page transitions. Changing tab cut from one page to the next, so the eye
- lost its place. A WidgetStack with <Transition>true</Transition> now grabs
- the old page before switching and fades that snapshot out over the new
- page, drifting 16 px towards where it went (200 ms, ease-out). The
- snapshot is a mouse-transparent child painted with QPainter::setOpacity
- from a QVariantAnimation: no QGraphicsEffect over the GL waveforms, and
- the new page takes taps from the first frame.
+ Finger scrolling. The track tables and the playlist sidebar scroll with
+ the finger and coast on a flick via QScroller (src/widget/kineticscroll.h).
+ Tuned for the Pi 4B's software-painted views: Fps30 avoids flooding the Qt
+ event loop during fast flicks, overshoot is disabled, and press delay is
+ 60 ms. Uniform/fixed row heights are enabled on both views so scrolling
+ skips per-row height queries.
  .
- Fade-ins. A WidgetGroup with <FadeIn>true</FadeIn> fades in over 160 ms
- when the skin shows it (the settings menu and its pages, the RMX pads, the
- search keyboard), with a QGraphicsOpacityEffect that is removed when the
- fade is done. It reacts to ShowToParent, an explicit show, not to a parent
- page appearing, which already has the page transition.
+ Backspace repeat. Holding backspace on the on-screen keyboard repeats
+ after 400 ms, every 90 ms, then every 40 ms from the tenth repeat.
  .
- Finger scrolling. The track tables and the playlist sidebar only scrolled
- with the scrollbar or the BROWSE encoder; a drag on the list did nothing
- useful. QScroller now moves them with the finger and lets a flick coast,
- like a phone (src/widget/kineticscroll.h, header only). The list scrolls by
- pixel, not by row. A press is held back 100 ms (Qt's default 250 ms made
- every tap feel late) so a flick is not taken for a tap; only vertical
- overshoot.
- .
- Backspace repeat. The on-screen keyboard's backspace deleted one character
- per tap. Held, it now repeats after 400 ms, every 90 ms, then every 40 ms
- from the tenth repeat, until the release; 120 repeats at most, in case a
- release never arrives. Search and Wi-Fi password entry both get it.
- .
- Mixxx builds without this patch ignore both skin tags.
+ Note: the r45 page transitions (<Transition>) and overlay fade-ins
+ (<FadeIn>) were removed in r46 because QGraphicsOpacityEffect and
+ QWidget::grab() over OpenGL waveforms flashed the screen white on X11.
 Author: Pioneered CI <pioneered-build@localhost>
 Forwarded: no
 ---
@@ -95,112 +80,12 @@ index b0232f5..0f7abd5 100644
      };
      void setupOnScreenKeyboard(OnScreenKeyboard* pOsk,
              const QString& prefix,
-diff --git a/src/skin/legacy/legacyskinparser.cpp b/src/skin/legacy/legacyskinparser.cpp
-index 3d1c52a..9c36b62 100644
---- a/src/skin/legacy/legacyskinparser.cpp
-+++ b/src/skin/legacy/legacyskinparser.cpp
-@@ -27,6 +27,10 @@
- #include "util/timer.h"
- #include "util/valuetransformer.h"
- #include "util/xml.h"
-+
-+#include <QEasingCurve>
-+#include <QGraphicsOpacityEffect>
-+#include <QPropertyAnimation>
- #include "waveform/vsyncthread.h"
- #include "waveform/waveformwidgetfactory.h"
- #include "widget/controlwidgetconnection.h"
-@@ -744,6 +748,62 @@ void LegacySkinParser::parseChildren(
-     m_pParent = pOldParent;
- }
- 
-+
-+namespace {
-+
-+// Pioneered: how long a page (<Transition>) or an overlay (<FadeIn>) takes
-+// to come in. Short: this is feedback that the tap landed, not a show.
-+constexpr int kPageTransitionMs = 200;
-+constexpr int kFadeInMs = 160;
-+
-+// Fades a widget group in each time the skin shows it (its visible
-+// connection going to 1): the settings panel, the RMX pads, the keyboard.
-+// ShowToParent, not Show: Show also arrives whenever a parent appears (a
-+// tab change), and those already have the page transition.
-+class FadeInOnShow : public QObject {
-+  public:
-+    explicit FadeInOnShow(QWidget* pWidget)
-+            : QObject(pWidget) {
-+        pWidget->installEventFilter(this);
-+    }
-+
-+    bool eventFilter(QObject* pObject, QEvent* pEvent) override {
-+        if (pEvent->type() == QEvent::ShowToParent) {
-+            fadeIn(static_cast<QWidget*>(pObject));
-+        }
-+        return false;
-+    }
-+
-+  private:
-+    static void fadeIn(QWidget* pWidget) {
-+        // setGraphicsEffect() deletes an effect still running from a quick
-+        // hide and show; its animation stops with it.
-+        auto* pEffect = new QGraphicsOpacityEffect(pWidget);
-+        pEffect->setOpacity(0.0);
-+        pWidget->setGraphicsEffect(pEffect);
-+        auto* pAnimation = new QPropertyAnimation(pEffect, "opacity", pWidget);
-+        pAnimation->setDuration(kFadeInMs);
-+        pAnimation->setStartValue(0.0);
-+        pAnimation->setEndValue(1.0);
-+        pAnimation->setEasingCurve(QEasingCurve::OutCubic);
-+        // The effect renders the whole group off screen on every repaint, so
-+        // it goes as soon as the fade is done. Queued, so it is not deleted
-+        // from inside its own animation's signal.
-+        QObject::connect(pAnimation,
-+                &QPropertyAnimation::finished,
-+                pWidget,
-+                [pWidget, pEffect] {
-+                    if (pWidget->graphicsEffect() == pEffect) {
-+                        pWidget->setGraphicsEffect(nullptr);
-+                    }
-+                },
-+                Qt::QueuedConnection);
-+        pAnimation->start(QAbstractAnimation::DeleteWhenStopped);
-+    }
-+};
-+
-+} // namespace
-+
- QWidget* LegacySkinParser::parseWidgetGroup(const QDomElement& node) {
-     WWidgetGroup* pGroup = new WWidgetGroup(m_pParent);
-     setupBaseWidget(node, pGroup);
-@@ -754,6 +814,10 @@ QWidget* LegacySkinParser::parseWidgetGroup(const QDomElement& node) {
-     setupConnections(node, pGroup);
-     pGroup->Init();
-     parseChildren(node, pGroup);
-+    // Pioneered: <FadeIn>true</FadeIn> fades the group in when it is shown.
-+    if (m_pContext->selectBool(node, "FadeIn", false)) {
-+        new FadeInOnShow(pGroup->toQWidget());
-+    }
-     return pGroup;
- }
- 
-@@ -787,6 +851,10 @@ QWidget* LegacySkinParser::parseWidgetStack(const QDomElement& node) {
-     pStack->setObjectName("WidgetStack");
-     pStack->setContentsMargins(0, 0, 0, 0);
-     commonWidgetSetup(node, pStack);
-+    // Pioneered: <Transition>true</Transition> animates page changes.
-+    if (m_pContext->selectBool(node, "Transition", false)) {
-+        pStack->setTransitionMs(kPageTransitionMs);
-+    }
- 
-     QWidget* pOldParent = m_pParent;
-     m_pParent = pStack;
-diff --git a/src/widget/kineticscroll.h b/src/widget/kineticscroll.h
+diff --git b/src/widget/kineticscroll.h b/src/widget/kineticscroll.h
 new file mode 100644
-index 0000000..95b8203
+index 0000000..2649d20
 --- /dev/null
 +++ b/src/widget/kineticscroll.h
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,34 @@
 +#pragma once
 +
 +#include <QAbstractItemView>
@@ -214,33 +99,29 @@ index 0000000..95b8203
 +/// the playlist sidebar). A finger drag moves the list with it and a flick
 +/// lets it coast to a stop; a tap still selects, as before.
 +///
-+/// QScroller holds a press back for a moment to tell a tap from a drag.
-+/// Qt's default (250 ms) makes every tap on a row feel late, so it is cut to
-+/// 100 ms: a flick has moved further than the drag threshold well within
-+/// that. The list scrolls by pixel, not by row, or a drag would move in
-+/// steps. Vertical lists only: the horizontal overshoot is off so a slightly
-+/// diagonal flick does not wobble the columns.
++/// Tuned for the Pi 4B's software-painted views: Fps30 keeps coasting smooth
++/// without flooding the Qt event loop with 60 full-table repaints per second
++/// (which starved button presses during fast flicks), overshoot is off to
++/// avoid bounce repaints, and the press delay is 60 ms for snappy taps.
 +inline void enableKineticScrolling(QAbstractItemView* pView) {
 +    pView->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 +    QWidget* pViewport = pView->viewport();
 +    QScroller::grabGesture(pViewport, QScroller::LeftMouseButtonGesture);
 +    QScroller* pScroller = QScroller::scroller(pViewport);
 +    QScrollerProperties props = pScroller->scrollerProperties();
-+    props.setScrollMetric(QScrollerProperties::MousePressEventDelay, 0.1);
++    props.setScrollMetric(QScrollerProperties::MousePressEventDelay, 0.06);
 +    props.setScrollMetric(QScrollerProperties::HorizontalOvershootPolicy,
 +            QVariant::fromValue(QScrollerProperties::OvershootAlwaysOff));
 +    props.setScrollMetric(QScrollerProperties::VerticalOvershootPolicy,
-+            QVariant::fromValue(QScrollerProperties::OvershootWhenScrollable));
-+    props.setScrollMetric(QScrollerProperties::OvershootDragDistanceFactor, 0.15);
-+    props.setScrollMetric(QScrollerProperties::OvershootScrollDistanceFactor, 0.1);
++            QVariant::fromValue(QScrollerProperties::OvershootAlwaysOff));
 +    props.setScrollMetric(QScrollerProperties::FrameRate,
-+            QVariant::fromValue(QScrollerProperties::Fps60));
++            QVariant::fromValue(QScrollerProperties::Fps30));
 +    pScroller->setScrollerProperties(props);
 +}
 +
 +} // namespace mixxx
 diff --git a/src/widget/wlibrarysidebar.cpp b/src/widget/wlibrarysidebar.cpp
-index 0a92052..7346eff 100644
+index 0a92052..1c23255 100644
 --- a/src/widget/wlibrarysidebar.cpp
 +++ b/src/widget/wlibrarysidebar.cpp
 @@ -8,6 +8,7 @@
@@ -251,17 +132,19 @@ index 0a92052..7346eff 100644
  
  constexpr int expand_time = 250;
  
-@@ -28,6 +29,8 @@ WLibrarySidebar::WLibrarySidebar(QWidget* parent)
+@@ -28,6 +29,10 @@ WLibrarySidebar::WLibrarySidebar(QWidget* parent)
      header()->setStretchLastSection(false);
      header()->setSectionResizeMode(QHeaderView::ResizeToContents);
      header()->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-+    // Pioneered: drag and flick the playlists with a finger.
++    // Pioneered: all sidebar rows have the same height; skip per-row
++    // measurement during fast scrolling, and enable finger drag/flick.
++    setUniformRowHeights(true);
 +    mixxx::enableKineticScrolling(this);
  }
  
  void WLibrarySidebar::contextMenuEvent(QContextMenuEvent *event) {
 diff --git a/src/widget/wlibrarytableview.cpp b/src/widget/wlibrarytableview.cpp
-index c74415b..856810e 100644
+index c74415b..6257d54 100644
 --- a/src/widget/wlibrarytableview.cpp
 +++ b/src/widget/wlibrarytableview.cpp
 @@ -11,6 +11,7 @@
@@ -272,158 +155,15 @@ index c74415b..856810e 100644
  
  class QFocusEvent;
  
-@@ -56,6 +57,9 @@ WLibraryTableView::WLibraryTableView(QWidget* parent,
+@@ -56,6 +57,11 @@ WLibraryTableView::WLibraryTableView(QWidget* parent,
              &WLibraryTableView::scrollValueChanged);
  
      setTabKeyNavigation(false);
 +
-+    // Pioneered: drag and flick the list with a finger.
++    // Pioneered: fixed uniform row heights avoid per-row geometry queries
++    // during fast scrolling; enable finger drag/flick.
++    verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
 +    mixxx::enableKineticScrolling(this);
  }
  
  WLibraryTableView::~WLibraryTableView() {
-diff --git a/src/widget/wwidgetstack.cpp b/src/widget/wwidgetstack.cpp
-index 631478c..3109618 100644
---- a/src/widget/wwidgetstack.cpp
-+++ b/src/widget/wwidgetstack.cpp
-@@ -1,10 +1,58 @@
- #include "widget/wwidgetstack.h"
- 
- #include <QApplication>
-+#include <QEasingCurve>
-+#include <QPainter>
-+#include <QPixmap>
-+#include <QVariantAnimation>
-+#include <utility>
- 
- #include "control/controlobject.h"
- #include "moc_wwidgetstack.cpp"
- 
-+namespace {
-+
-+// Pioneered page transitions. The old page leaves as a snapshot laid over
-+// the new one: it fades out while drifting a little towards where it went
-+// (left when the new tab is to the right, and the other way), so the eye
-+// follows the change of tab. The new page is live underneath from the
-+// first frame and the snapshot takes no input, so a tap on the new page
-+// during the transition is not lost.
-+constexpr int kTransitionDriftPx = 16;
-+
-+class TransitionSnapshot : public QWidget {
-+  public:
-+    TransitionSnapshot(QWidget* pParent, QPixmap pixmap, int direction)
-+            : QWidget(pParent),
-+              m_pixmap(std::move(pixmap)),
-+              m_direction(direction) {
-+        setAttribute(Qt::WA_TransparentForMouseEvents);
-+        setAttribute(Qt::WA_NoSystemBackground);
-+        setGeometry(pParent->rect());
-+    }
-+
-+    void setProgress(double progress) {
-+        m_progress = progress;
-+        update();
-+    }
-+
-+  protected:
-+    void paintEvent(QPaintEvent* /*unused*/) override {
-+        QPainter painter(this);
-+        painter.setOpacity(1.0 - m_progress);
-+        painter.drawPixmap(
-+                QPointF(m_direction * kTransitionDriftPx * m_progress, 0.0),
-+                m_pixmap);
-+    }
-+
-+  private:
-+    const QPixmap m_pixmap;
-+    const int m_direction;
-+    double m_progress = 0.0;
-+};
-+
-+} // namespace
-+
- WidgetStackControlListener::WidgetStackControlListener(
-         QObject* pParent, ControlObject* pControl, int index)
-         : QObject(pParent),
-@@ -171,7 +219,18 @@ void WWidgetStack::slotSetIndex(int index) {
-     // library widgets in the Library singleton when toggling
-     // [Skin],show_maximized_library
-     QWidget* prevFocusWidget = QApplication::focusWidget();
-+    // Pioneered: a page change the user can see gets the transition. The
-+    // snapshot is taken before the switch, while the old page is still up.
-+    const int oldIndex = currentIndex();
-+    QPixmap before;
-+    if (m_transitionMs > 0 && isVisible() && oldIndex >= 0 && index != oldIndex &&
-+            index >= 0 && index < count()) {
-+        before = grab();
-+    }
-     setCurrentIndex(index);
-+    if (!before.isNull()) {
-+        startTransition(before, index > oldIndex ? -1 : 1);
-+    }
-     if (currentWidget()->isAncestorOf(prevFocusWidget)) {
-         prevFocusWidget->setFocus();
-     }
-@@ -183,3 +242,28 @@ bool WWidgetStack::event(QEvent* pEvent) {
-     }
-     return QStackedWidget::event(pEvent);
- }
-+
-+void WWidgetStack::startTransition(const QPixmap& before, int direction) {
-+    // A tab tapped again mid-transition starts from where the screen is now.
-+    if (m_pTransition) {
-+        delete m_pTransition;
-+    }
-+    auto* pSnapshot = new TransitionSnapshot(this, before, direction);
-+    m_pTransition = pSnapshot;
-+    pSnapshot->show();
-+    pSnapshot->raise();
-+
-+    auto* pAnimation = new QVariantAnimation(pSnapshot);
-+    pAnimation->setDuration(m_transitionMs);
-+    pAnimation->setStartValue(0.0);
-+    pAnimation->setEndValue(1.0);
-+    pAnimation->setEasingCurve(QEasingCurve::OutCubic);
-+    connect(pAnimation,
-+            &QVariantAnimation::valueChanged,
-+            pSnapshot,
-+            [pSnapshot](const QVariant& value) {
-+                pSnapshot->setProgress(value.toDouble());
-+            });
-+    connect(pAnimation, &QVariantAnimation::finished, pSnapshot, &QObject::deleteLater);
-+    pAnimation->start();
-+}
-diff --git a/src/widget/wwidgetstack.h b/src/widget/wwidgetstack.h
-index b290c7e..ebef0ba 100644
---- a/src/widget/wwidgetstack.h
-+++ b/src/widget/wwidgetstack.h
-@@ -1,6 +1,7 @@
- #pragma once
- 
- #include <QObject>
-+#include <QPointer>
- #include <QStackedWidget>
- 
- #include "control/controlproxy.h"
-@@ -59,6 +60,12 @@ class WWidgetStack : public QStackedWidget, public WBaseWidget {
-     void addWidgetWithControl(QWidget* pWidget, ControlObject* pControl,
-                               int on_hide_select);
- 
-+    /// Pioneered: animate page changes (the skin's <Transition>). 0, the
-+    /// default, switches at once as before.
-+    void setTransitionMs(int ms) {
-+        m_transitionMs = ms;
-+    }
-+
-   protected:
-     bool event(QEvent* pEvent) override;
- 
-@@ -84,4 +91,8 @@ class WWidgetStack : public QStackedWidget, public WBaseWidget {
-     QMap<int, int> m_hideMap;
-     // A map of the individual page triggers so we can rectify state if needed.
-     QMap<int, WidgetStackControlListener*> m_listeners;
-+
-+    void startTransition(const QPixmap& before, int direction);
-+    int m_transitionMs = 0;
-+    QPointer<QWidget> m_pTransition;
- };

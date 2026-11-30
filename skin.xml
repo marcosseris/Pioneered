@@ -223,7 +223,6 @@
 				<WidgetGroup>
 					<ObjectName>SettingsOverlay</ObjectName>
 					<!-- Fades in when the cog opens it (ui-motion.patch). -->
-					<FadeIn>true</FadeIn>
 					<Layout>vertical</Layout>
 					<SizePolicy>me,me</SizePolicy>
 					<Children>
@@ -246,7 +245,6 @@
 						     new one with a small drift towards it (ui-motion.patch;
 						     older builds ignore the tag and cut). -->
 						<WidgetStack currentpage="[Tab],current">
-							<Transition>true</Transition>
 							<Children>
 								<SingletonContainer trigger="[Tab],overview">
 									<ObjectName>Overview_Singleton</ObjectName>

@@ -25,7 +25,6 @@
   <WidgetGroup>
     <ObjectName>WifiPage</ObjectName>
     <!-- Fades in when shown (ui-motion.patch; older builds ignore it). -->
-    <FadeIn>true</FadeIn>
     <Layout>vertical</Layout>
     <SizePolicy>me,me</SizePolicy>
     <Children>
