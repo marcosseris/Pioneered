@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="32" viewBox="0 0 48 32">
+  <!-- RMX fader cap: an off-white key with the index line across it. -->
+  <rect x="0.5" y="0.5" width="47" height="31" rx="4" fill="#d5d6da" stroke="#8f8f99"/>
+  <rect x="1" y="1" width="46" height="2" rx="1" fill="#ffffff" fill-opacity="0.5"/>
+  <rect x="4" y="15" width="40" height="2" fill="#16161a"/>
+</svg>

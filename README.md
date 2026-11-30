@@ -20,7 +20,8 @@ auto-mount layer (`pi/`), and prebuilt arm64 packages.
 * Small waveform overviews at the bottom, keylock and quantize buttons
 * BeatFX section with one effect, like Pioneer gear, driven by the DDJ-400's
   BEAT FX controls (BEAT ◀ / ▶ pick the effect, ON/OFF works from the first
-  press, LEVEL/DEPTH takes effect wherever the knob is)
+  press, LEVEL/DEPTH takes effect wherever the knob is), with on-screen ◀ / ▶
+  and ON too
 * **Color FX buttons** under the Beat FX: **SPACE**, **DUB ECHO**, **NOISE**
   and **FILTER** pick what both FILTER knobs do, as on a Pioneer mixer
   (quiet at the centre, low-pass sweep to the left, high-pass to the right)
@@ -32,7 +33,12 @@ auto-mount layer (`pi/`), and prebuilt arm64 packages.
   be held at once on the touchscreen. The drums play on the master *and*
   always in the headphones, so you can practise quietly, and they always go
   through the Beat FX (LEVEL/DEPTH adds echo or reverb to them), whatever
-  channel CH SELECT is on
+  channel CH SELECT is on. Their own **FX** row (ECHO, FILTER, CRUSH,
+  PITCH) colours the drums alone, and two touch faders set the drums'
+  **LEVEL** and how much **FX**. SNARE is the big pad
+* Screens fade from one to the next, the menus and the keyboard fade in,
+  and the playlist and track lists scroll with a finger drag or flick, like
+  a phone
 * Touch-optimized Browse tab: two-pane playlist/track view, one-tap
   **USB A / USB B** source buttons, and full-width deck overviews along the
   bottom (loading is the DDJ-400's own LOAD 1 / LOAD 2 buttons — no duplicate

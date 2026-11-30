@@ -25,6 +25,8 @@
        tag, so the page never shows and the rest of the menu is unaffected. -->
   <WidgetGroup>
     <ObjectName>UpdatePage</ObjectName>
+    <!-- Fades in when shown (ui-motion.patch; older builds ignore it). -->
+    <FadeIn>true</FadeIn>
     <Layout>vertical</Layout>
     <SizePolicy>me,me</SizePolicy>
     <Children>

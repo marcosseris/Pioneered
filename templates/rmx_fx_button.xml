@@ -1,0 +1,29 @@
+<!DOCTYPE template>
+<!--
+  One RMX drum effect.
+  Variables:
+    fx:    1..4 (ECHO, FILTER, CRUSH, PITCH)
+    label: the button text
+  [Pioneered],rmx_fx_<fx> reads 1 while that effect is on the drums. A tap
+  on an unlit one switches it on (and the others off); a tap on the lit one
+  switches it off, so at most one is on and none is fine too. How much of it
+  is the FX fader beside the pads ([Pioneered],rmx_fx_depth).
+-->
+<Template>
+  <PushButton>
+    <ObjectName>RmxFx</ObjectName>
+    <SizePolicy>me,me</SizePolicy>
+    <NumberStates>2</NumberStates>
+    <State>
+      <Number>0</Number>
+      <Text><Variable name="label"/></Text>
+    </State>
+    <State>
+      <Number>1</Number>
+      <Text><Variable name="label"/></Text>
+    </State>
+    <Connection>
+      <ConfigKey persist="false">[Pioneered],rmx_fx_<Variable name="fx"/></ConfigKey>
+    </Connection>
+  </PushButton>
+</Template>

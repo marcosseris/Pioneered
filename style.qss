@@ -31,9 +31,10 @@ Loop orange: #ff8c00   (loop that is set but not running: #c06800)
   overviews (waveform.xml, deck.xml), and the loop size readout beside the
   waveform.
 
-Radius scale: 3px small controls, 4px touch targets, 8px panels/banners.
-Deliberate exceptions: the CDJ notch on #WaveformInfo_Header (10px 25px)
-and the scrollbar handle pill (6px).
+Radius scale: 4px controls, 8px panels, banners and RMX pads.
+Deliberate exceptions: the CDJ notch on #WaveformInfo_Header (10px 25px),
+the library scrollbar handle pill (6px) and the update log's thin
+scrollbar (3px).
 
 QSS has no variables, so every value above is repeated literally. Buttons
 with a fill carry a top-down qlineargradient (~8% lift at the top edge) so
@@ -75,7 +76,7 @@ WPushButton {
   color: #e5e6ea;
   background-color: transparent;
   border: 1px solid #3c3c46;
-  border-radius: 3px;
+  border-radius: 4px;
   outline: none;
 }
 
@@ -112,7 +113,7 @@ WPushButton:pressed {
 
 #Deck {
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: 4px;
 }
 
 #Deck[highlight="1"] {
@@ -225,67 +226,120 @@ WPushButton:pressed {
 }
 
 /************************************************************************/
-/*     BeatFX                                                           */
+/*     BeatFX column (effects.xml, effect.xml)                          */
 /************************************************************************/
 
+/* One rhythm for the whole column: 24px section captions sitting on their
+   own block, 44-48px touch rows, 4px between rows. Lit states mean one thing
+   each: blue = an option that is on (an effect, a Color FX), the accent red
+   = a mode (RMX). Nothing is outlined in colour at rest. */
 #BeatFX_Container {
-  border: 2px solid #32323c;
-  margin-left: 4px;
-  qproperty-layoutAlignment: 'AlignCenter | AlignTop';
+  background-color: #0d0d10;
+  border-left: 1px solid #2a2a32;
+  padding: 0 6px 6px 6px;
 }
 
-#BeatFX_Header {
-  background-color: #32323c;
-  qproperty-layoutAlignment: 'AlignHCenter | AlignVCenter';
+#FxColumnTitle {
+  color: #8f8f99;
+  font-size: 12px;
+  font-weight: bold;
+  padding-left: 2px;
+  qproperty-alignment: 'AlignLeft | AlignBottom';
+  text-transform: uppercase;
 }
 
-#BeatFX_Title {
+#BeatFX_SelectRow {
+  margin-top: 4px;
+}
+
+WEffectSelector {
+  background-color: #16161a;
+  border: 1px solid #3c3c46;
+  border-radius: 4px;
+  color: #e5e6ea;
+  font-size: 14px;
+  font-weight: bold;
+  padding: 0 4px;
+  text-transform: uppercase;
+}
+
+WEffectSelector::drop-down {
+  border: none;
+  width: 0;
+}
+
+#EffectStep {
+  background-color: transparent;
+  border: none;
+  color: #8f8f99;
+  font-size: 14px;
+}
+
+#EffectStep:pressed {
+  background-color: #2a2a32;
+  border-radius: 4px;
+  color: #e5e6ea;
+}
+
+#BeatFX_LevelLabel {
+  color: #8f8f99;
+  font-size: 11px;
+  font-weight: bold;
+  padding-left: 2px;
+  qproperty-alignment: 'AlignLeft | AlignVCenter';
+  text-transform: uppercase;
+}
+
+#EffectMeter {
+  padding: 0;
+}
+
+#EffectToggle {
+  background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+      stop:0 #20202a, stop:1 #16161c);
+  border: 1px solid #3c3c46;
+  border-radius: 4px;
+  color: #8f8f99;
   font-size: 14px;
   font-weight: bold;
   text-transform: uppercase;
 }
 
-#BeatFX_Unit[highlight="0"] {
-  padding: 1px;
-  border: 1px solid #32323c;
-}
-
-#BeatFX_Unit[highlight="1"] {
-  padding: 1px;
+#EffectToggle[value="1"] {
+  background-color: #1f6fb2;
   border: 1px solid #2d85cd;
+  color: white;
 }
 
-/* Color FX: four radio buttons picking what both FILTER knobs do. Styled
-   like the rest of the BeatFX column rather than as filled hardware keys:
-   no fill, the resting 1px border, dim bold uppercase text -- and the one
-   that is selected is picked out in the BeatFX blue (#2d85cd), the same
-   blue as an active effect's ON label and a highlighted effect box. */
-#ColorFx_Grid {
-  padding: 2px;
+#EffectToggle:pressed {
+  background-color: #2a2a32;
+  border: 1px solid #6a6a76;
+  color: #e5e6ea;
 }
 
+/* Color FX: four radio buttons picking what both FILTER knobs do. Moulded
+   keys at rest, lit blue (fill, not outline) when picked, so the four read
+   as one control and the lit one is obvious at arm's length. */
 #ColorFxButton {
-  background-color: transparent;
+  background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+      stop:0 #20202a, stop:1 #16161c);
   border: 1px solid #3c3c46;
-  border-radius: 3px;
-  color: #8f8f99;
-  font-size: 13px;
+  border-radius: 4px;
+  color: #a1a1aa;
+  font-size: 12px;
   font-weight: bold;
   margin: 2px;
   text-transform: uppercase;
 }
 
 #ColorFxButton[value="1"] {
-  background-color: transparent;
-  border: 2px solid #2d85cd;
-  color: #2d85cd;
-  /* 1px less margin for the 1px more border, so the lit button keeps the
-     same outer size and its label does not shift. */
-  margin: 1px;
+  background-color: #1f6fb2;
+  border: 1px solid #2d85cd;
+  color: white;
 }
 
-/* Only the unlit buttons need a touch-down face (the base WPushButton one):
-   a tap on the lit one changes nothing. */
+/* Only the unlit buttons need a touch-down face: a tap on the lit one
+   changes nothing. */
 #ColorFxButton[value="0"]:pressed {
   background-color: #2a2a32;
   border: 1px solid #6a6a76;
@@ -296,20 +350,26 @@ WPushButton:pressed {
 /*     RMX mode                                                         */
 /************************************************************************/
 
-/* The RMX button: a mode, not an option, so it wears the accent when lit
-   rather than the Color FX blue. */
+/* The RMX button fills what the column has left: a mode, not an option, so
+   it wears the accent when lit rather than the Color FX blue. */
+#RmxButtonWrap {
+  padding-top: 8px;
+}
+
 #RmxButton {
-  background-color: transparent;
+  background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+      stop:0 #20202a, stop:1 #16161c);
   border: 1px solid #3c3c46;
-  border-radius: 3px;
-  color: #8f8f99;
-  font-size: 15px;
+  border-radius: 4px;
+  color: #e5e6ea;
+  font-size: 22px;
   font-weight: bold;
   margin: 2px;
 }
 
 #RmxButton[value="1"] {
-  background-color: #b6294c;
+  background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+      stop:0 #c62d54, stop:1 #a62446);
   border: 1px solid #c62d54;
   color: white;
 }
@@ -317,18 +377,16 @@ WPushButton:pressed {
 #RmxButton[value="0"]:pressed {
   background-color: #2a2a32;
   border: 1px solid #6a6a76;
-  color: #e5e6ea;
 }
 
 #RmxPanel {
   background-color: black;
-  border: 2px solid #32323c;
   padding: 4px;
 }
 
 #RmxHeader {
   background-color: #32323c;
-  border-radius: 3px;
+  border-radius: 4px;
   padding: 0 8px;
 }
 
@@ -343,7 +401,7 @@ WPushButton:pressed {
   color: #e5e6ea;
   font-size: 14px;
   font-weight: bold;
-  padding-left: 10px;
+  padding-left: 12px;
 }
 
 #RmxBeat {
@@ -356,13 +414,14 @@ WPushButton:pressed {
   color: #b6294c;
 }
 
-#RmxPads {
+#RmxBody {
   padding-top: 4px;
 }
 
-/* Pads: resting in their colour's outline; filled with it on every hit, so
-   a roll flickers in time. Kick red, snare orange, clap green, hat blue -
-   the Pioneer button colours. */
+/* Pads: the colour is the content here, the one rich thing on the panel.
+   Resting in their colour's outline; filled with it on every hit, so a roll
+   flickers in time. Kick red, snare orange, clap green, hat blue - the
+   Pioneer button colours. */
 #RmxPadKick,
 #RmxPadSnare,
 #RmxPadClap,
@@ -370,10 +429,14 @@ WPushButton:pressed {
   background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1,
       stop:0 #16161a, stop:1 black);
   border: 2px solid #4a4a52;
-  border-radius: 4px;
+  border-radius: 8px;
   font-size: 18px;
   font-weight: bold;
-  margin: 3px;
+  margin: 4px;
+}
+
+#RmxPadSnare {
+  font-size: 24px;
 }
 
 #RmxPadKick { border-color: #d73535; color: #d73535; }
@@ -393,60 +456,16 @@ WPushButton:pressed {
 #RmxPadClap[value="1"] { background-color: #6ee128; color: black; }
 #RmxPadHat[value="1"] { background-color: #2d85cd; color: black; }
 
-#RmxRow {
-  padding-top: 2px;
-}
-
-#RmxCaption {
-  color: #8f8f99;
-  font-size: 11px;
-  font-weight: bold;
-  qproperty-alignment: 'AlignLeft | AlignBottom';
-  padding-left: 4px;
-}
-
-#RmxRowLabel {
-  color: #8f8f99;
-  font-size: 12px;
-  font-weight: bold;
-  qproperty-alignment: 'AlignRight | AlignVCenter';
-  padding-right: 6px;
-}
-
-/* ROLL rates: radio buttons styled as the Color FX ones, lit in the BeatFX
-   blue, as big as the pads above them. */
-#RmxRate {
-  background-color: transparent;
-  border: 2px solid #3c3c46;
-  border-radius: 4px;
-  color: #8f8f99;
-  font-size: 18px;
-  font-weight: bold;
-  margin: 3px;
-}
-
-#RmxRate[value="1"] {
-  border: 3px solid #2d85cd;
-  color: #2d85cd;
-  margin: 2px;
-}
-
-#RmxRate[value="0"]:pressed {
-  background-color: #2a2a32;
-  border: 2px solid #6a6a76;
-  color: #e5e6ea;
-}
-
 /* BUILD sits in the pad row, the same size as the pads. */
 #RmxBuild {
   background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1,
       stop:0 #16161a, stop:1 black);
   border: 2px solid #e5e6ea;
-  border-radius: 4px;
+  border-radius: 8px;
   color: #e5e6ea;
   font-size: 18px;
   font-weight: bold;
-  margin: 3px;
+  margin: 4px;
 }
 
 #RmxBuild[value="1"] {
@@ -455,96 +474,121 @@ WPushButton:pressed {
   color: black;
 }
 
-#RmxStep {
+#RmxRowLabel {
+  color: #8f8f99;
+  font-size: 12px;
+  font-weight: bold;
+  padding-left: 4px;
+  qproperty-alignment: 'AlignLeft | AlignVCenter';
+}
+
+/* ROLL rates and drum FX: the same moulded keys and blue lit face as the
+   Color FX, so "lit blue" means "this one is on" everywhere. */
+#RmxRate,
+#RmxFx {
   background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-      stop:0 #16161a, stop:1 black);
-  border: 2px solid #4a4a52;
+      stop:0 #20202a, stop:1 #16161c);
+  border: 1px solid #3c3c46;
   border-radius: 4px;
+  color: #a1a1aa;
+  font-size: 16px;
+  font-weight: bold;
+  margin: 4px;
+}
+
+#RmxRate[value="1"],
+#RmxFx[value="1"] {
+  background-color: #1f6fb2;
+  border: 1px solid #2d85cd;
   color: white;
-  font-size: 20px;
-  font-weight: bold;
-  margin: 2px;
 }
 
-#RmxStep:pressed {
-  border: 2px solid #6a6a76;
+#RmxRate[value="0"]:pressed,
+#RmxFx:pressed {
   background-color: #2a2a32;
-}
-
-#RmxLevel {
+  border: 1px solid #6a6a76;
   color: #e5e6ea;
-  font-size: 15px;
-  font-weight: bold;
-  qproperty-alignment: AlignCenter;
 }
 
-/************************************************************************/
-/*     Effects                                                          */
-/************************************************************************/
+#RmxFaders {
+  border-left: 1px solid #2a2a32;
+  margin-left: 4px;
+  padding-left: 4px;
+}
 
-WEffectSelector {
-  background-color: transparent;
-  color: #2d85cd;
+#RmxFaderLabel {
+  color: #8f8f99;
+  font-size: 12px;
+  font-weight: bold;
+  qproperty-alignment: 'AlignHCenter | AlignBottom';
+}
+
+#RmxFaderValue {
+  color: #e5e6ea;
   font-size: 14px;
   font-weight: bold;
-  padding: 4px;
-  text-transform: uppercase;
-}
-
-#EffectMeter {
-  padding: 0px 1px 0px 1px;
-}
-
-#EffectToggle {
-  color: #8f8f99;
-  font-weight: bold;
-  text-transform: uppercase;
-}
-
-#EffectToggle[value="1"] {
-  color: #2d85cd;
+  qproperty-alignment: 'AlignHCenter | AlignVCenter';
 }
 
 /************************************************************************/
 /*     Library                                                          */
 /************************************************************************/
 
-#LibraryWrapper QScrollBar {
+/* Every track table rule is also keyed on the table's own type
+   (WTrackTableView, its header, WLibraryTextBrowser). There is one track
+   table, the LibraryTable singleton, and the Search page reparents it out
+   of #LibraryWrapper. Qt does not re-match ancestor selectors on that
+   reparent - not #SearchPage, not even #Library, the wrapper that moves
+   with it - so on the Search page the table fell back to Qt's default light
+   grey. Selectors that need no ancestor (or only the table itself) match on
+   both pages. The #LibraryWrapper copies stay for the sidebar's scrollbar. */
+
+#LibraryWrapper QScrollBar,
+WTrackTableView QScrollBar {
   background-color: gray;
 }
 
-#LibraryWrapper QScrollBar::handle:horizontal {
+#LibraryWrapper QScrollBar::handle:horizontal,
+WTrackTableView QScrollBar::handle:horizontal {
   border: 0;
 }
 
-#LibraryWrapper QScrollBar:horizontal {
+#LibraryWrapper QScrollBar:horizontal,
+WTrackTableView QScrollBar:horizontal {
   height: 0;
   width: 0;
 }
 
-#LibraryWrapper QScrollBar:vertical {
+#LibraryWrapper QScrollBar:vertical,
+WTrackTableView QScrollBar:vertical {
   border: 0;
   width: 24px;
 }
 
-#LibraryWrapper QScrollBar::handle:vertical {
+#LibraryWrapper QScrollBar::handle:vertical,
+WTrackTableView QScrollBar::handle:vertical {
   background-color: #5f5f6a;
   border-radius: 6px;
   min-height: 48px;
 }
 
 #LibraryWrapper QScrollBar::add-page,
-#LibraryWrapper QScrollBar::sub-page {
+WTrackTableView QScrollBar::add-page,
+#LibraryWrapper QScrollBar::sub-page,
+WTrackTableView QScrollBar::sub-page {
   background-color: black;
 }
 
 #LibraryWrapper QScrollBar::add-line,
-#LibraryWrapper QScrollBar::sub-line {
+WTrackTableView QScrollBar::add-line,
+#LibraryWrapper QScrollBar::sub-line,
+WTrackTableView QScrollBar::sub-line {
   height: 0;
   width: 0;
 }
 
-#LibraryWrapper WTrackTableViewHeader::section {
+#LibraryWrapper WTrackTableViewHeader::section,
+WTrackTableViewHeader::section {
   background-color: #32323c;
   color: #e5e6ea;
   font-weight: bold;
@@ -553,7 +597,9 @@ WEffectSelector {
 }
 
 #LibraryWrapper QTableView,
-#LibraryWrapper WLibraryTextBrowser {
+WTrackTableView,
+#LibraryWrapper WLibraryTextBrowser,
+WLibraryTextBrowser {
   background-color: black;
   alternate-background-color: #32323c;
   selection-background-color: #e5e6ea;
@@ -587,13 +633,16 @@ WLabel {
 }
 
 /* Checkbox in library "Played" column */
-#LibraryWrapper WTrackTableView::indicator:unchecked {
+#LibraryWrapper WTrackTableView::indicator:unchecked,
+WTrackTableView::indicator:unchecked {
   image: url(skin:icons/library_checkbox.svg);
 }
-#LibraryWrapper WTrackTableView::indicator:hover {
+#LibraryWrapper WTrackTableView::indicator:hover,
+WTrackTableView::indicator:hover {
   background-color: #2d85cd;
 }
-#LibraryWrapper WTrackTableView::indicator:checked {
+#LibraryWrapper WTrackTableView::indicator:checked,
+WTrackTableView::indicator:checked {
   image: url(skin:icons/library_checkbox_checked.svg);
 }
 
@@ -607,7 +656,7 @@ WLabel {
   background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1,
       stop:0 #20202a, stop:1 #16161c);
   border: 1px solid #3c3c46;
-  border-radius: 3px;
+  border-radius: 4px;
   color: #aaaaaa;
   font-size: 18px;
   font-weight: bold;
@@ -705,7 +754,7 @@ WLabel {
 
 #WaveformInfo_Key_Icon {
   background-color: #e5e6ea;
-  border-radius: 3px;
+  border-radius: 4px;
   font-size: 14px;
   margin: 4px;
   padding: -6px -6px -3px -2px;
@@ -853,13 +902,13 @@ WBeatSpinBox::up-button {
 
 #SettingsPanel {
   background-color: #32323c;
-  border: 2px solid #c3d541;
+  border: 1px solid #5a5a66;
   border-radius: 8px;
   padding: 8px;
 }
 
 #SettingsTitle {
-  color: #c3d541;
+  color: #e5e6ea;
   font-size: 18px;
   font-weight: bold;
   qproperty-alignment: AlignCenter;
@@ -983,7 +1032,7 @@ WBeatSpinBox::up-button {
 #SearchFieldRow WSearchLineEdit {
   background-color: #0d0d10;
   border: 1px solid #45454f;
-  border-radius: 3px;
+  border-radius: 4px;
   color: #e6e6e6;
   font-size: 16px;
   margin: 4px;
@@ -994,7 +1043,7 @@ WBeatSpinBox::up-button {
   background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1,
       stop:0 #20202a, stop:1 #16161c);
   border: 1px solid #3c3c46;
-  border-radius: 3px;
+  border-radius: 4px;
   color: #aaaaaa;
   font-size: 18px;
   font-weight: bold;
@@ -1024,14 +1073,27 @@ WBeatSpinBox::up-button {
 }
 
 #Keyboard WPushButton:pressed {
-  background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-      stop:0 #c62d54, stop:1 #a62446);
-  border: 1px solid #b6294c;
+  background-color: #6a6a76;
+  border: 1px solid #8f8f99;
   color: white;
 }
 
-#KbClear, #KbBackspace {
-  color: #ffb3c0;
+/* Backspace repeats while held (ui-motion.patch); clear empties the field.
+   Both are editing keys, not letters: a darker key face sets them apart. */
+#Keyboard #KbClear, #Keyboard #KbBackspace {
+  background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+      stop:0 #2e2e37, stop:1 #24242c);
+  color: #e5e6ea;
+  font-size: 18px;
+}
+
+#Keyboard #KbClear {
+  font-size: 15px;
+}
+
+#Keyboard #KbClear:pressed, #Keyboard #KbBackspace:pressed {
+  background-color: #6a6a76;
+  border: 1px solid #8f8f99;
 }
 
 #KbDone[value="1"] {
@@ -1070,7 +1132,7 @@ WBeatSpinBox::up-button {
 }
 
 #WifiTitle {
-  color: #c3d541;
+  color: #e5e6ea;
   font-size: 18px;
   font-weight: bold;
   qproperty-alignment: AlignCenter;
@@ -1151,7 +1213,7 @@ QPushButton#WifiRow[rowstate="armed"] {
 }
 
 #WifiEntryTitle {
-  color: #c3d541;
+  color: #e5e6ea;
   font-size: 16px;
   font-weight: bold;
   padding-top: 8px;
@@ -1162,7 +1224,7 @@ QPushButton#WifiRow[rowstate="armed"] {
 #WifiEntryText {
   background-color: #0d0d10;
   border: 1px solid #45454f;
-  border-radius: 3px;
+  border-radius: 4px;
   color: #e6e6e6;
   font-size: 22px;
   font-weight: bold;
@@ -1185,7 +1247,7 @@ QPushButton#WifiRow[rowstate="armed"] {
    already cleared of every face further up. */
 #JogPanel {
   background-color: #32323c;
-  border: 2px solid #c3d541;
+  border: 1px solid #5a5a66;
   border-radius: 8px;
   padding: 8px;
 }
@@ -1202,7 +1264,7 @@ QPushButton#WifiRow[rowstate="armed"] {
 /* The number is the point of the page, so it gets the room and the weight;
    the two steppers are square-ish targets either side of it. */
 #JogValue {
-  color: #c3d541;
+  color: #e5e6ea;
   font-size: 44px;
   font-weight: bold;
   qproperty-alignment: AlignCenter;
@@ -1266,7 +1328,7 @@ QPushButton#WifiRow[rowstate="armed"] {
 }
 
 #UpdateTitle {
-  color: #c3d541;
+  color: #e5e6ea;
   font-size: 18px;
   font-weight: bold;
   qproperty-alignment: AlignCenter;
@@ -1337,7 +1399,7 @@ QPushButton#WifiRow[rowstate="armed"] {
 QPlainTextEdit#UpdateLog {
   background-color: #0d0d10;
   border: 1px solid #45454f;
-  border-radius: 3px;
+  border-radius: 4px;
   color: #d0d0d6;
   font-family: "DejaVu Sans Mono", monospace;
   font-size: 12px;

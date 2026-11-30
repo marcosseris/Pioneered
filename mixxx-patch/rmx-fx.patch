@@ -1,0 +1,362 @@
+Description: RMX mode drum effects - ECHO, FILTER, CRUSH, PITCH
+ The RMX panel had pads, rolls and a level, but nothing to colour the drums
+ with, as the RMX-1000 does; the only effect on them was the Beat FX, which
+ is shared with the decks. This adds one drum effect at a time, picked with
+ four radio buttons (a tap on the lit one switches it off) and dosed with an
+ FX fader:
+ .
+   ECHO    repeats every half beat of the drums' clock (the master deck's
+           tempo), feedback and wet level growing with the fader. It keeps
+           ringing out through the 10 s effect tail after the last hit.
+   FILTER  a resonant high-pass sweeping from 20 Hz (nothing cut) to 6 kHz.
+   CRUSH   fewer bits and a lower sample rate (sample and hold).
+   PITCH   the drum synthesis runs up to an octave faster, so the drums are
+           retuned (and shortened, like a sampler), not pitch-shifted.
+ .
+ Everything is in EngineRmx, on the mono drum signal before the level, so
+ it affects the drums only and the Beat FX still comes after it. The echo
+ buffer is allocated once in the constructor (2^18 frames, enough for half
+ a beat at 40 BPM at 192 kHz); a change of effect clears that effect's
+ state in the engine thread, so switching to ECHO never replays old
+ repeats. The fader's depth is ramped across each buffer.
+ .
+ Controls, all [Pioneered]: rmx_fx (0 none, 1..4), rmx_fx_1..4 (radio
+ buttons) and rmx_fx_depth (0..100, default 50).
+Author: Pioneered CI <pioneered-build@localhost>
+Forwarded: no
+---
+diff --git a/src/engine/enginermx.cpp b/src/engine/enginermx.cpp
+index a695716..9c799e4 100644
+--- a/src/engine/enginermx.cpp
++++ b/src/engine/enginermx.cpp
+@@ -53,6 +53,25 @@ constexpr double kEffectTailSeconds = 10.0;
+ 
+ const QString kBeatFxUnitGroup = QStringLiteral("[EffectRack1_EffectUnit1]");
+ 
++// Drum effects (rmx_fx). Depth is the FX fader, 0..100.
++constexpr double kDefaultFxDepth = 50.0;
++// ECHO repeats every half beat of the drums' tempo. The ring buffer holds
++// 2^18 frames: half a beat at 40 BPM is 0.75 s, 144000 frames at 192 kHz.
++constexpr double kEchoBeats = 0.5;
++constexpr SINT kEchoFrames = SINT{1} << 18;
++// How fast the echo time follows a tempo change, per frame. Slow enough
++// that a pitch fader move bends the repeats instead of clicking.
++constexpr double kEchoGlide = 0.0002;
++// FILTER: a high-pass from 20 Hz (depth 0, nothing cut) to 6 kHz (depth
++// 100, only the snap of the hits left), with a little resonance.
++constexpr double kFilterMinHz = 20.0;
++constexpr double kFilterRange = 300.0; // 20 Hz * 300 = 6 kHz
++constexpr double kFilterQ = 1.4;
++// CRUSH: 16 bits and every sample at depth 0, 4 bits and every 16th sample
++// at depth 100.
++constexpr double kCrushMaxBitsLost = 12.0;
++constexpr int kCrushMaxHold = 16;
++
+ } // namespace
+ 
+ const QString EngineRmx::kInputGroup = QStringLiteral("[PioneeredRmx]");
+@@ -143,6 +162,36 @@ EngineRmx::EngineRmx()
+             },
+             Qt::DirectConnection);
+ 
++    m_pFx = std::make_unique<ControlObject>(ConfigKey(kGroup, QStringLiteral("rmx_fx")));
++    m_pFx->connectValueChangeRequest(
++            this,
++            [this](double value) {
++                setFx(static_cast<int>(std::lround(value)));
++            },
++            Qt::DirectConnection);
++    for (int i = 0; i < kNumFx; ++i) {
++        m_fxButtons[i] = std::make_unique<ControlObject>(
++                ConfigKey(kGroup, QStringLiteral("rmx_fx_%1").arg(i + 1)));
++        m_fxButtons[i]->connectValueChangeRequest(
++                this,
++                [this, i](double value) {
++                    // Unlike the rates, none lit is fine: a tap on the lit
++                    // effect switches it off.
++                    if (value > 0) {
++                        setFx(i + 1);
++                    } else if (std::lround(m_pFx->get()) == i + 1) {
++                        setFx(kFxNone);
++                    }
++                },
++                Qt::DirectConnection);
++    }
++    setFx(kFxNone);
++    m_pFxDepth = std::make_unique<ControlPotmeter>(
++            ConfigKey(kGroup, QStringLiteral("rmx_fx_depth")), 0.0, 100.0);
++    m_pFxDepth->setDefaultValue(kDefaultFxDepth);
++    m_pFxDepth->set(kDefaultFxDepth);
++    m_echo.assign(kEchoFrames, 0.0f);
++
+     m_pDeck = std::make_unique<ControlObject>(ConfigKey(kGroup, QStringLiteral("rmx_deck")));
+     m_pDeck->setReadOnly();
+     m_pBpm = std::make_unique<ControlObject>(ConfigKey(kGroup, QStringLiteral("rmx_bpm")));
+@@ -161,6 +210,80 @@ void EngineRmx::setRate(int rate) {
+     }
+ }
+ 
++void EngineRmx::setFx(int fx) {
++    fx = std::clamp(fx, 0, kNumFx);
++    m_pFx->setAndConfirm(fx);
++    for (int i = 0; i < kNumFx; ++i) {
++        m_fxButtons[i]->setAndConfirm(i + 1 == fx ? 1.0 : 0.0);
++    }
++}
++
++void EngineRmx::resetFx(int fx) {
++    switch (fx) {
++    case kFxEcho:
++        std::fill(m_echo.begin(), m_echo.end(), 0.0f);
++        m_echoWrite = 0;
++        m_echoDelay = 0.0; // jumps straight to the tempo on first use
++        break;
++    case kFxFilter:
++        m_svfIc1 = 0.0f;
++        m_svfIc2 = 0.0f;
++        break;
++    case kFxCrush:
++        m_crushHeld = 0.0f;
++        m_crushCount = 0;
++        break;
++    default:
++        break;
++    }
++}
++
++CSAMPLE EngineRmx::applyFx(CSAMPLE x, CSAMPLE_GAIN depth) {
++    switch (m_activeFx) {
++    case kFxEcho: {
++        constexpr SINT kMask = kEchoFrames - 1;
++        const double target = std::clamp(kEchoBeats * 60.0 / m_lastBpm * m_sampleRate,
++                1.0,
++                static_cast<double>(kEchoFrames - 2));
++        if (m_echoDelay <= 0.0) {
++            m_echoDelay = target;
++        } else {
++            m_echoDelay += (target - m_echoDelay) * kEchoGlide;
++        }
++        double readPos = static_cast<double>(m_echoWrite) - m_echoDelay;
++        if (readPos < 0.0) {
++            readPos += static_cast<double>(kEchoFrames);
++        }
++        const SINT i0 = static_cast<SINT>(readPos) & kMask;
++        const SINT i1 = (i0 + 1) & kMask;
++        const auto frac = static_cast<CSAMPLE>(readPos - std::floor(readPos));
++        const CSAMPLE repeat = m_echo[i0] + (m_echo[i1] - m_echo[i0]) * frac;
++        // More depth: louder repeats that also last longer.
++        const CSAMPLE feedback = 0.2f + 0.55f * depth;
++        m_echo[m_echoWrite] = x + repeat * feedback;
++        m_echoWrite = (m_echoWrite + 1) & kMask;
++        return x + repeat * depth;
++    }
++    case kFxFilter: {
++        const CSAMPLE v3 = x - m_svfIc2;
++        const CSAMPLE v1 = m_svfA1 * m_svfIc1 + m_svfA2 * v3;
++        const CSAMPLE v2 = m_svfIc2 + m_svfA2 * m_svfIc1 + m_svfA3 * v3;
++        m_svfIc1 = 2.0f * v1 - m_svfIc1;
++        m_svfIc2 = 2.0f * v2 - m_svfIc2;
++        return x - m_svfK * v1 - v2;
++    }
++    case kFxCrush:
++        if (++m_crushCount >= m_crushHold) {
++            m_crushCount = 0;
++            m_crushHeld = std::round(x * m_crushLevels) / m_crushLevels;
++        }
++        return m_crushHeld;
++    default:
++        // PITCH works on the drum voices themselves (see process()).
++        return x;
++    }
++}
++
+ void EngineRmx::setMode(bool on) {
+     if (on) {
+         ensureConnections();
+@@ -566,18 +689,68 @@ CSAMPLE* EngineRmx::process(int iBufferSize, mixxx::audio::SampleRate sampleRate
+ 
+     const double level = m_pLevel->get() / 100.0;
+     const auto levelGain = static_cast<CSAMPLE_GAIN>(level * level * 0.9);
++
++    // The drum effect for this buffer. A change of effect starts it from a
++    // clean state, so switching to ECHO never replays old repeats.
++    const int fx = std::clamp(static_cast<int>(m_pFx->get()), 0, kNumFx);
++    if (fx != m_activeFx) {
++        resetFx(fx);
++        m_activeFx = fx;
++    }
++    const auto fxDepth = static_cast<CSAMPLE_GAIN>(
++            std::clamp(m_pFxDepth->get() / 100.0, 0.0, 1.0));
++    double pitchRatio = 1.0;
++    switch (m_activeFx) {
++    case kFxFilter: {
++        const double cutoff = std::min(
++                kFilterMinHz * std::pow(kFilterRange, static_cast<double>(fxDepth)),
++                0.45 * rate);
++        const double g = std::tan(kPi * cutoff / rate);
++        const double k = 1.0 / kFilterQ;
++        const double a1 = 1.0 / (1.0 + g * (g + k));
++        m_svfA1 = static_cast<CSAMPLE>(a1);
++        m_svfA2 = static_cast<CSAMPLE>(g * a1);
++        m_svfA3 = static_cast<CSAMPLE>(g * g * a1);
++        m_svfK = static_cast<CSAMPLE>(k);
++        break;
++    }
++    case kFxCrush:
++        m_crushHold = 1 + static_cast<int>(fxDepth * (kCrushMaxHold - 1));
++        m_crushLevels = static_cast<CSAMPLE>(
++                std::pow(2.0, 15.0 - kCrushMaxBitsLost * fxDepth));
++        break;
++    case kFxPitch:
++        // Up to an octave: the voices run their synthesis faster, so the
++        // drums are retuned, not shifted (and get shorter, like a sampler).
++        pitchRatio = std::pow(2.0, static_cast<double>(fxDepth));
++        break;
++    default:
++        break;
++    }
++    const double voiceRate = rate / pitchRatio;
++
+     CSAMPLE* pOut = m_buffer.data();
+     if (!anyVoice) {
+         m_levelGainOld = levelGain;
+         if (m_tailFramesLeft <= 0) {
++            m_fxDepthOld = fxDepth;
+             return nullptr;
+         }
+         m_tailFramesLeft -= frames;
+-        SampleUtil::clear(pOut, iBufferSize);
+-        return pOut;
++        if (m_activeFx != kFxEcho) {
++            m_fxDepthOld = fxDepth;
++            SampleUtil::clear(pOut, iBufferSize);
++            return pOut;
++        }
++        // ECHO keeps repeating after the last hit, so it runs on through the
++        // tail with silence going in.
++    } else {
++        m_tailFramesLeft = static_cast<SINT>(kEffectTailSeconds * rate);
+     }
+-    m_tailFramesLeft = static_cast<SINT>(kEffectTailSeconds * rate);
+ 
++    const CSAMPLE_GAIN depthStep =
++            (fxDepth - m_fxDepthOld) / static_cast<CSAMPLE_GAIN>(frames);
++    CSAMPLE_GAIN depth = m_fxDepthOld;
+     int nextHit = 0;
+     for (SINT frame = 0; frame < frames; ++frame) {
+         while (nextHit < numHits && hits[nextHit].frame <= frame) {
+@@ -588,13 +761,18 @@ CSAMPLE* EngineRmx::process(int iBufferSize, mixxx::audio::SampleRate sampleRate
+         for (auto& pad : m_pads) {
+             for (auto& voice : pad.voices) {
+                 if (voice.active) {
+-                    sum += renderVoice(&voice, rate);
++                    sum += renderVoice(&voice, voiceRate);
+                 }
+             }
+         }
++        if (m_activeFx != kFxNone) {
++            depth += depthStep;
++            sum = applyFx(sum, depth);
++        }
+         pOut[frame * 2] = sum;
+         pOut[frame * 2 + 1] = sum;
+     }
++    m_fxDepthOld = fxDepth;
+     SampleUtil::applyRampingGain(pOut, m_levelGainOld, levelGain, iBufferSize);
+     m_levelGainOld = levelGain;
+     return pOut;
+diff --git a/src/engine/enginermx.h b/src/engine/enginermx.h
+index 18e90e4..29341e4 100644
+--- a/src/engine/enginermx.h
++++ b/src/engine/enginermx.h
+@@ -6,6 +6,7 @@
+ #include <atomic>
+ #include <cstdint>
+ #include <memory>
++#include <vector>
+ 
+ #include "audio/types.h"
+ #include "control/pollingcontrolproxy.h"
+@@ -44,6 +45,11 @@ class ControlPotmeter;
+ ///   rmx_deck        the deck the drums follow (0 = none playing)
+ ///   rmx_bpm         the tempo the drums follow
+ ///   rmx_beat        1 for the first part of every beat (a beat light)
++///   rmx_fx          the drum effect: 0 = none, 1 = ECHO, 2 = FILTER,
++///                   3 = CRUSH, 4 = PITCH
++///   rmx_fx_1..4     one per effect: reads 1 while it is on; 1 switches it on
++///                   (and the others off), 0 switches it off
++///   rmx_fx_depth    how much of the drum effect, 0 (none) .. 100
+ ///
+ /// The drums have their own input to the Beat FX (Effect Unit 1,
+ /// kInputGroup), which is switched on whatever the CH SELECT switch says,
+@@ -53,6 +59,7 @@ class EngineRmx : public QObject {
+   public:
+     static constexpr int kNumPads = 4;
+     static constexpr int kNumRates = 6;
++    static constexpr int kNumFx = 4;
+     /// The drums' input channel to the effect units.
+     static const QString kInputGroup;
+ 
+@@ -71,6 +78,14 @@ class EngineRmx : public QObject {
+     GroupFeatureState features() const;
+ 
+   private:
++    enum Fx {
++        kFxNone = 0,
++        kFxEcho = 1,
++        kFxFilter = 2,
++        kFxCrush = 3,
++        kFxPitch = 4,
++    };
++
+     enum class Sound {
+         Kick,
+         Snare,
+@@ -109,6 +124,10 @@ class EngineRmx : public QObject {
+     };
+ 
+     void setRate(int rate);
++    void setFx(int fx);
++    /// Engine thread: the drum effect on one mono sample. depth is 0..1.
++    CSAMPLE applyFx(CSAMPLE x, CSAMPLE_GAIN depth);
++    void resetFx(int fx);
+     void setMode(bool on);
+     void ensureConnections();
+ 
+@@ -128,6 +147,9 @@ class EngineRmx : public QObject {
+     std::unique_ptr<ControlPushButton> m_pLevelDown;
+     std::unique_ptr<ControlPushButton> m_pLevelUp;
+     std::unique_ptr<ControlObject> m_pBuild;
++    std::unique_ptr<ControlObject> m_pFx;
++    std::array<std::unique_ptr<ControlObject>, kNumFx> m_fxButtons;
++    std::unique_ptr<ControlPotmeter> m_pFxDepth;
+     std::unique_ptr<ControlObject> m_pDeck;
+     std::unique_ptr<ControlObject> m_pBpm;
+     std::unique_ptr<ControlObject> m_pBeat;
+@@ -166,4 +188,26 @@ class EngineRmx : public QObject {
+     BuildState m_buildState = BuildState::Off;
+     double m_buildPos = 0.0; // beats since the build started
+     uint32_t m_noiseState = 0x12345678u;
++
++    // Drum effects, engine thread. The effect in use is picked up from
++    // rmx_fx at the start of each buffer; a change resets its state.
++    int m_activeFx = kFxNone;
++    CSAMPLE_GAIN m_fxDepthOld = 0.0f;
++    // ECHO: a ring buffer long enough for half a beat at 40 BPM at 192 kHz.
++    std::vector<CSAMPLE> m_echo;
++    SINT m_echoWrite = 0;
++    double m_echoDelay = 0.0; // frames, glides to the tempo's half beat
++    // FILTER: a state-variable high-pass (topology-preserving form, stable
++    // under fast cutoff sweeps). Coefficients are set once per buffer.
++    CSAMPLE m_svfIc1 = 0.0f;
++    CSAMPLE m_svfIc2 = 0.0f;
++    CSAMPLE m_svfA1 = 1.0f;
++    CSAMPLE m_svfA2 = 0.0f;
++    CSAMPLE m_svfA3 = 0.0f;
++    CSAMPLE m_svfK = 1.0f;
++    // CRUSH: sample-and-hold with fewer bits.
++    CSAMPLE m_crushHeld = 0.0f;
++    int m_crushCount = 0;
++    int m_crushHold = 1;
++    CSAMPLE m_crushLevels = 32768.0f;
+ };

@@ -1,70 +1,101 @@
-<!-- One effect's box in the BeatFX section -->
+<!--
+  The Beat FX block in the column right of the waveforms.
+
+    [<] EFFECT [>]  the effect in the slot; the arrows step through the list
+                    like BEAT < / > on the DDJ-400, a tap on the name opens
+                    the whole list
+    LEVEL meter     the unit's mix, which the LEVEL/DEPTH knob turns
+    ON              the effect on or off (the DDJ-400's ON/OFF)
+
+  The ON button used to carry two more connections: one to a key with no
+  opening bracket (so it bound nothing), and one that wrote the button's
+  0/1 into the effect's meta knob, so every tap on ON/OFF also slammed
+  SHIFT + LEVEL/DEPTH to its minimum or maximum. Both are gone.
+-->
 <Template>
   <WidgetGroup>
     <ObjectName>BeatFX_Unit</ObjectName>
     <Layout>vertical</Layout>
+    <Size>0me,108f</Size>
     <Children>
 
-      <EffectSelector>
-        <ObjectName>EffectSelector</ObjectName>
-        <EffectRack><Variable name="rack"/></EffectRack>
-        <EffectUnit><Variable name="unit"/></EffectUnit>
-        <Effect><Variable name="effect"/></Effect>
-        <Elide>right</Elide>
-        <Size>0me,50max</Size>
-      </EffectSelector>
+      <WidgetGroup>
+        <ObjectName>BeatFX_SelectRow</ObjectName>
+        <Layout>horizontal</Layout>
+        <Size>0me,44f</Size>
+        <Children>
+          <PushButton>
+            <ObjectName>EffectStep</ObjectName>
+            <Size>28f,0me</Size>
+            <NumberStates>1</NumberStates>
+            <State><Number>0</Number><Text>&#9664;</Text></State>
+            <Connection>
+              <ConfigKey>[EffectRack<Variable name="rack"/>_EffectUnit<Variable name="unit"/>_Effect<Variable name="effect"/>],prev_effect</ConfigKey>
+              <EmitOnPressAndRelease>true</EmitOnPressAndRelease>
+              <ButtonState>LeftButton</ButtonState>
+            </Connection>
+          </PushButton>
+          <EffectSelector>
+            <ObjectName>EffectSelector</ObjectName>
+            <EffectRack><Variable name="rack"/></EffectRack>
+            <EffectUnit><Variable name="unit"/></EffectUnit>
+            <Effect><Variable name="effect"/></Effect>
+            <Elide>right</Elide>
+            <SizePolicy>me,me</SizePolicy>
+          </EffectSelector>
+          <PushButton>
+            <ObjectName>EffectStep</ObjectName>
+            <Size>28f,0me</Size>
+            <NumberStates>1</NumberStates>
+            <State><Number>0</Number><Text>&#9654;</Text></State>
+            <Connection>
+              <ConfigKey>[EffectRack<Variable name="rack"/>_EffectUnit<Variable name="unit"/>_Effect<Variable name="effect"/>],next_effect</ConfigKey>
+              <EmitOnPressAndRelease>true</EmitOnPressAndRelease>
+              <ButtonState>LeftButton</ButtonState>
+            </Connection>
+          </PushButton>
+        </Children>
+      </WidgetGroup>
 
-      <VuMeter>
-        <ObjectName>EffectMeter</ObjectName>
-        <Size>0me,6max</Size>
-        <PathBack scalemode="STRETCH">icons/effect_meter_bg.png</PathBack>
-        <PathVu scalemode="STRETCH">icons/effect_meter_fg.png</PathVu>
-        <Horizontal>true</Horizontal>
-        <PeakHoldSize>0</PeakHoldSize>
-        <PeakHoldTime>0</PeakHoldTime>
-        <PeakFallTime>0</PeakFallTime>
-        <PeakFallStep>0</PeakFallStep>
-        <Connection>
-          <ConfigKey>[EffectRack<Variable name="rack"/>_EffectUnit<Variable name="unit"/>_Effect<Variable name="effect"/>],meta</ConfigKey>
-        </Connection>
-      </VuMeter>
+      <WidgetGroup>
+        <ObjectName>BeatFX_LevelRow</ObjectName>
+        <Layout>horizontal</Layout>
+        <Size>0me,20f</Size>
+        <Children>
+          <Label>
+            <ObjectName>BeatFX_LevelLabel</ObjectName>
+            <Size>44f,0me</Size>
+            <Text>Level</Text>
+          </Label>
+          <VuMeter>
+            <ObjectName>EffectMeter</ObjectName>
+            <Size>0me,4f</Size>
+            <PathBack scalemode="STRETCH">icons/effect_meter_bg.png</PathBack>
+            <PathVu scalemode="STRETCH">icons/effect_meter_fg.png</PathVu>
+            <Horizontal>true</Horizontal>
+            <PeakHoldSize>0</PeakHoldSize>
+            <PeakHoldTime>0</PeakHoldTime>
+            <PeakFallTime>0</PeakFallTime>
+            <PeakFallStep>0</PeakFallStep>
+            <Connection>
+              <ConfigKey>[EffectRack<Variable name="rack"/>_EffectUnit<Variable name="unit"/>],mix</ConfigKey>
+            </Connection>
+          </VuMeter>
+        </Children>
+      </WidgetGroup>
 
       <PushButton>
         <ObjectName>EffectToggle</ObjectName>
-        <Size>0me,30max</Size>
+        <Size>0me,44f</Size>
         <NumberStates>2</NumberStates>
-        <State>
-          <Number>0</Number>
-          <Text>Off</Text>
-        </State>
-        <State>
-          <Number>1</Number>
-          <Text>Active</Text>
-        </State>
+        <State><Number>0</Number><Text>Off</Text></State>
+        <State><Number>1</Number><Text>On</Text></State>
         <Connection>
           <ConfigKey>[EffectRack<Variable name="rack"/>_EffectUnit<Variable name="unit"/>_Effect<Variable name="effect"/>],enabled</ConfigKey>
-          <ConnectValueToWidget>true</ConnectValueToWidget>
-        </Connection>
-        <Connection>
-          <ConfigKey>EffectRack<Variable name="rack"/>_EffectUnit<Variable name="unit"/>],group_[Master]_enable</ConfigKey>
-          <ConnectValueToWidget>false</ConnectValueToWidget>
-        </Connection>
-        <Connection>
-          <ConfigKey>[EffectRack<Variable name="rack"/>_EffectUnit<Variable name="unit"/>_Effect<Variable name="effect"/>],meta</ConfigKey>
-          <ConnectValueToWidget>false</ConnectValueToWidget>
+          <ButtonState>LeftButton</ButtonState>
         </Connection>
       </PushButton>
 
     </Children>
-
-    <!-- Highlights this effect unit when selected -->
-    <Connection>
-      <ConfigKey>[EffectRack<Variable name="rack"/>_EffectUnit<Variable name="unit"/>],focused_effect</ConfigKey>
-      <BindProperty>highlight</BindProperty>
-      <Transform>
-        <IsEqual><Variable name="effect"/></IsEqual>
-      </Transform>
-    </Connection>
-
   </WidgetGroup>
 </Template>

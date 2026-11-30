@@ -5,6 +5,8 @@
     pad:   1..4
     name:  Kick, Snare, Clap, Hat (the pad's ObjectName, for its colour)
     label: the pad text
+    width: the horizontal size policy, "0me" (share the row) or e.g.
+           "232min" (at least that wide, the wide SNARE pad)
   [Pioneered],rmx_padN is 1 while the pad is held (a push control, so the
   button sends 1 on press and 0 on release). The pad shows
   [Pioneered],rmx_padN_hit instead, which flashes on every hit, so a roll is
@@ -13,7 +15,7 @@
 <Template>
   <PushButton>
     <ObjectName>RmxPad<Variable name="name"/></ObjectName>
-    <SizePolicy>me,me</SizePolicy>
+    <Size><Variable name="width"/>,0me</Size>
     <NumberStates>2</NumberStates>
     <State>
       <Number>0</Number>

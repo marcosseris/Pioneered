@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="56" height="240" viewBox="0 0 56 240">
+  <!-- RMX fader track: a quiet surface with a centre groove and quarter ticks. -->
+  <rect x="0" y="0" width="56" height="240" rx="6" fill="#16161a"/>
+  <rect x="26" y="16" width="4" height="208" rx="2" fill="#3c3c46"/>
+  <g fill="#4a4a52">
+    <rect x="10" y="16" width="10" height="2"/><rect x="36" y="16" width="10" height="2"/>
+    <rect x="12" y="68" width="8" height="2"/><rect x="36" y="68" width="8" height="2"/>
+    <rect x="10" y="119" width="10" height="2"/><rect x="36" y="119" width="10" height="2"/>
+    <rect x="12" y="170" width="8" height="2"/><rect x="36" y="170" width="8" height="2"/>
+    <rect x="10" y="222" width="10" height="2"/><rect x="36" y="222" width="10" height="2"/>
+  </g>
+</svg>

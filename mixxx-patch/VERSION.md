@@ -981,3 +981,38 @@
     0) for a real panel power-down; raspi-config's version disables the
     DPMS extension. Applied last, after `rekordbox-main-cue-crash.patch`.
     Same release: `rmx.patch` default drum level 80 -> 30 (`kDefaultLevel`).
+41. `rmx-fx.patch` (added 2026-11-30, r45) — drum effects for RMX mode, like
+    the RMX-1000's: `[Pioneered],rmx_fx` (0 none, 1 ECHO, 2 FILTER, 3 CRUSH,
+    4 PITCH), radio buttons `rmx_fx_1..4` (a tap on the lit one switches it
+    off, so none is allowed) and `rmx_fx_depth` (potmeter 0..100, default
+    50), which the skin's FX fader drives. All in `EngineRmx`, on the mono
+    drum signal before the level, so they affect the drums only and the Beat
+    FX still comes after them. ECHO: half-beat delay from the drums' clock
+    (2^18-frame ring buffer, linear-interpolated read, the delay glides to a
+    new tempo), feedback 0.2-0.75 and wet 0-1 with depth; it runs on through
+    the 10 s effect tail with silence going in. FILTER: TPT state-variable
+    high-pass, 20 Hz to 6 kHz (exponential), Q 1.4, coefficients per buffer.
+    CRUSH: sample-and-hold every 1-16 samples, 15 down to 3 bits. PITCH:
+    the voices are rendered at `rate / 2^depth`, so the synthesis runs up to
+    an octave faster (retuned and shorter, like a sampler). A change of
+    effect resets its state. Touches `src/engine/enginermx.{h,cpp}` only;
+    applied after `screen-sleep.patch`.
+42. `ui-motion.patch` (added 2026-11-30, r45) — motion and touch for the
+    skin. (a) `<Transition>true</Transition>` on a `WidgetStack`: a page
+    change grabs the old page, switches, and fades the snapshot out over the
+    new page with a 16 px drift towards it (200 ms, OutCubic; a
+    `QVariantAnimation` drives a mouse-transparent overlay painted with
+    `QPainter::setOpacity`, so no graphics effect over the GL waveforms).
+    (b) `<FadeIn>true</FadeIn>` on a `WidgetGroup`: a `QGraphicsOpacityEffect`
+    0 -> 1 over 160 ms on `ShowToParent` (an explicit show, not a parent
+    page appearing), removed when done. (c) Kinetic (finger drag and flick)
+    scrolling of `WLibraryTableView` and `WLibrarySidebar`: `QScroller`
+    `LeftMouseButtonGesture`, per-pixel scrolling, 100 ms press delay,
+    vertical overshoot only (`src/widget/kineticscroll.h`, header only, so no
+    CMakeLists change). (d) On-screen keyboard backspace repeats while held:
+    400 ms, then every 90 ms, every 40 ms from the 10th repeat, stopped by
+    the release, capped at 120. Touches `src/widget/wwidgetstack.{h,cpp}`,
+    `src/skin/legacy/legacyskinparser.cpp`, `src/widget/wlibrarytableview.cpp`,
+    `src/widget/wlibrarysidebar.cpp`, `src/library/librarycontrol.{h,cpp}`;
+    applied last, after `rmx-fx.patch`. Older Mixxx builds ignore both skin
+    tags.
